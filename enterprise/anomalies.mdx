@@ -46,7 +46,7 @@ When a finding fires repeatedly, it updates the same open finding record rather 
 | `AD-016` | PII content exposure | Member | Daily, hourly | Content matching a validated email, phone, SSN, or credit card pattern in proxy request/response previews or hook/agent tool-call previews |
 | `AD-017` | Proxy failure rate | Org, operation | Daily, hourly | Share of failing Enterprise LLM Gateway calls well above the organization's own recent rate |
 | `AD-018` | Proxy latency regression | Model | Daily | A model's p95 and median latency on successful gateway calls well above its own recent baseline |
-| `AD-019` | Secret written by agent | Session | Daily, hourly | The agent put a credential into a file write, an edit, or a shell command, such as a token in a git remote URL or a key in source code |
+| `AD-019` | Secret written by agent | Session | Daily, hourly | A file write, edit, or shell command matched a credential pattern or its redaction marker |
 | `AD-020` | Hook run failures | Device | Daily | An installed hook crashed or timed out on 3 or more runs for one coding agent |
 
 Coverage concepts and the admin UI are documented in [Coverage Alerts](/enterprise/coverage) and the [Coverage tab](/enterprise/dashboard/coverage).
@@ -499,33 +499,35 @@ Lower values make a detector more sensitive and produce more findings; higher va
 
 ## AD-019 — Secret written by agent
 
-**What it checks:** Whether the coding agent wrote a credential into a file or a shell command. Coding tools mask secrets in what they display, and teams tell agents never to write secrets, but neither stops a command or an edit from putting a token into `.git/config`, a shell profile, or source code.
+**What it checks:** Credential patterns in file writes, file edits, and shell commands, such as a password in a Git remote URL or an API key in source code.
 
-**How it is calculated:** At ingest, RCLM classifies every file write, file edit, and shell command over its full input, before previews are truncated. A call counts when its written content contains either:
+**How it is calculated:** At ingestion, RCLM checks the full captured tool input before building previews. A call matches when the input contains either:
 
-- a self-identifying credential (GitHub, GitLab, Slack, Stripe, OpenAI-style, Google, SendGrid, AWS access keys, Cursor `crsr_` keys, private key blocks, or a password in a URL), or
-- the placeholder rclm's upload redaction left for one of those credentials (see [Credentials redacted automatically](/security/sensitive-data#credentials-redacted-automatically)).
+- a recognized credential pattern, such as a provider token, a private key block, or a URL with an embedded password
+- a marker left by RCLM's [upload-time credential redaction](/security/sensitive-data#credentials-redacted-automatically)
 
-The destination is classified as **git config**, **shell profile or history**, **credential-bearing URL**, **shell command**, or **source file**. The detector creates one finding per session with at least one such call.
+The destination is classified as **git config**, **shell profile or history**, **credential-bearing URL**, **shell command**, or **source file**. The detector creates one finding per session with at least one matching call.
 
 What does not count:
 
-- Writes to `.env`, `.env.*`, and `.envrc` files. That is where secrets belong, and access to them is reported by AD-004.
-- The old side of an edit. Removing a secret is not writing one.
-- Placeholders for values from a workspace `.env` file, such as `[REDACTED:DATABASE_URL]`. The agent also sees these placeholders after DLP redacts an env read, so copying one is not evidence that a real secret was written.
+- Writes with a recognized `.env`, `.env.*`, or `.envrc` destination. AD-004 covers access to these files.
+- Dedicated old-content fields in structured edit inputs, such as `old_string`.
+- Workspace environment placeholders such as `[REDACTED:DATABASE_URL]` by themselves.
 
-**Severity:** **High**. The credential now exists in a second place on disk and, because the write was a tool call, in the model's context. **Critical** when the same session also has an [AD-015](#ad-015--external-network-egress) external egress finding. High and Critical findings are sent as immediate alerts.
+**Severity:** **High** when a call matches. **Critical** when [AD-015](#ad-015--external-network-egress) also reports external network activity in the same session. High and Critical findings are sent as immediate alerts.
 
-**Evidence includes:** Credential kinds, destination classes, the number of writes, the session ID, and whether the finding is chained with egress. Never the value, the file path, or the command.
+**Evidence includes:** Credential kinds, destination classes, the number of matching calls, the session ID, and whether AD-015 also fired. The finding omits the credential value, file path, and full command.
 
-**Interpretation guardrail:** This is detection, not prevention: the write already happened. Test fixtures with realistic fake keys can match. Dismiss those, or move them to obviously fake values.
+<Note>
+AD-019 matches credential patterns. Even a simple dummy password in a test fixture such as `https://fixture:dummy@example.com/repo.git` can trigger it. Review the recorded input and result to determine whether the value was real and whether the write succeeded. For a patch, check whether the match is on an added or removed line.
+</Note>
 
 **Typical next steps:**
 
-1. Open the session and find the write.
-2. Rotate the credential first.
-3. Remove the copies: git config, shell history, and the edited file. Rewrite git history only if the file was committed.
-4. Prefer a git credential helper over tokens in remote URLs.
+1. Open **Tool Calls** on the session page and expand the relevant call. If the banner offers **View flagged tool calls**, select it to show the matching calls.
+2. If you confirm the value is a dummy fixture, dismiss the finding in the [Signals dashboard](/enterprise/dashboard/signals).
+3. If you confirm or suspect a real credential, rotate it first. Remove any copies from the affected file, Git configuration, or shell history. If the credential was committed, follow your team's procedure for cleaning Git history.
+4. Use a Git credential helper for remote authentication.
 
 ---
 
