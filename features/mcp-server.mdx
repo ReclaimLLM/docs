@@ -1,19 +1,20 @@
 ---
 title: "Use the ReclaimLLM MCP Server in Your Coding Assistant"
 sidebarTitle: "MCP Server"
-description: "Install the RCLM MCP server to search, summarize, hand off, and transfer captured coding sessions from Claude, Cursor, Codex, and GitHub Copilot."
-keywords: ["MCP server", "ReclaimLLM MCP", "Claude Code MCP", "Cursor MCP"]
+description: "Configure ReclaimLLM MCP server profiles (runtime, analytics, and full) to recall team file history, contributor ownership, error fixes, and replay analytics."
+icon: "plug"
+keywords: ["MCP server", "ReclaimLLM MCP", "RCLM_MCP_PROFILE", "team_file_brief", "who_touched_this", "lookup_error_signature", "Claude Code MCP", "Cursor MCP", "Codex MCP", "VS Code MCP"]
 ---
 
-The ReclaimLLM MCP server bridges automated session capture and active recall. Once installed, AI coding assistants like Claude Code, Cursor, Codex, and GitHub Copilot in VS Code can search captured work, inspect file history, reuse compact session context, or load a complete captured session without leaving the current workflow.
+The ReclaimLLM MCP server (`rclm-mcp`) connects automated session capture to active recall inside Claude Code, Codex, Cursor, GitHub Copilot in VS Code, Gemini CLI, and Antigravity. Coding agents can query prior work, batch-inspect file history across teammates, check who recently modified a module, match stack traces against past bugfixes, or package a continuation handoff without leaving the editor.
 
-ReclaimLLM keeps retrieval proportional to the task: search returns small highlights first, summaries are generated only when requested, and complete session artifacts are transferred only after an explicit request.
+To keep agent context lean, `rclm-mcp` defaults to the compact `runtime` profile (5 coding-time tools, descriptions capped at 120 characters each, and hard output token caps on batch briefs, ownership rollups, and error lookups). Evaluation, Signals, and lossless cross-tool session transfer remain available under the `analytics` and `full` profiles.
 
 ## Installation
 
 <Tabs>
   <Tab title="New install">
-    `rclm-hooks-install` sets up the MCP server by default alongside capture hooks, under the same account configuration:
+    `rclm-hooks-install` registers the MCP server by default alongside capture hooks, configured with `--profile runtime` under the same account credentials:
 
     ```bash
     rclm-hooks-install
@@ -22,21 +23,21 @@ ReclaimLLM keeps retrieval proportional to the task: search returns small highli
     Pass `--no-with-mcp` if you only want capture hooks without the MCP server.
   </Tab>
   <Tab title="Existing install">
-    If you already have RCLM hooks installed, add the MCP server with the update command:
+    If you already have RCLM hooks installed, add or refresh the MCP server configuration with the update command:
 
     ```bash
     rclm-update --with-mcp
     ```
   </Tab>
   <Tab title="MCP only, no hooks">
-    If you only want session recall and don't want capture hooks, sign in with `rclm-login`. It saves credentials to `~/.reclaimllm/config.json` for `rclm-mcp` to use, then runs `rclm-update` to refresh local package state and cached redaction settings without touching any hook configuration:
+    If you only want session recall and do not want capture hooks, sign in with `rclm-login`. It saves credentials to `~/.reclaimllm/config.json` for `rclm-mcp` (or `rclm mcp`) to use without modifying hook files:
 
     ```bash
     pip install rclm
     rclm-login
     ```
 
-    Then wire up the MCP server yourself, or install one of the agent plugins below — each plugin bundles its own MCP server registration.
+    Then point your client at `rclm-mcp --profile runtime`, or install one of the agent plugins below.
   </Tab>
   <Tab title="Agent plugin marketplaces">
     RCLM also ships marketplace entries so Codex, Claude Code, and Cursor can install `reclaimllm` as a plugin instead of using the generic MCP installer. Install the base package and sign in first:
@@ -46,7 +47,7 @@ ReclaimLLM keeps retrieval proportional to the task: search returns small highli
     rclm-login
     ```
 
-    **Claude Code** — add the local marketplace, then install the plugin:
+    **Claude Code**: add the local marketplace, then install the plugin:
 
     ```bash
     /plugin marketplace add /path/to/DC-hooks-proxy
@@ -54,110 +55,206 @@ ReclaimLLM keeps retrieval proportional to the task: search returns small highli
     /reload-plugins
     ```
 
-    Verify with `/plugin list` or `/mcp`. The equivalent `claude plugin install reclaimllm@reclaimllm-plugins` works from outside the REPL too.
+    Verify with `/plugin list` or `/mcp`. The equivalent `claude plugin install reclaimllm@reclaimllm-plugins` works outside the REPL as well.
 
-    **Codex** — add the marketplace source and install the plugin:
+    **Codex**: add the marketplace source and install the plugin:
 
     ```bash
     codex plugin marketplace add /path/to/DC-hooks-proxy
     codex plugin add reclaimllm@reclaimllm-plugins
     ```
 
-    **Cursor** — Cursor's plugin marketplace UI only imports from a connected GitHub repo (Team/Enterprise plans), so a local path can't be added through it. Point Cursor's MCP settings at the bundled config instead:
+    **Cursor**: Cursor's plugin marketplace UI only imports from a connected GitHub repo (Team/Enterprise plans), so a local path cannot be added through it. Point Cursor's MCP settings at the bundled config instead:
 
     ```text
     /path/to/DC-hooks-proxy/plugins/reclaimllm/.cursor-mcp.json
     ```
 
-    Copy the `reclaimllm` entry from that file into your Cursor MCP config (Cursor Settings → MCP, or your project's `.cursor/mcp.json`).
+    Copy the `reclaimllm` entry from that file into your Cursor MCP config (Cursor Settings -> MCP, or your project's `.cursor/mcp.json`).
   </Tab>
 </Tabs>
 
 <Warning>
-  Most AI coding tools require a full client restart after MCP server installation or package update before they recognize the server and newly added tools. Restart your client and confirm the `reclaimllm` MCP server is enabled before continuing.
+  Most AI coding tools require a full client restart after MCP server installation, profile change, or package update before they reload `tools/list`. Restart your client and confirm the `reclaimllm` MCP server is enabled before continuing.
 </Warning>
 
 ## Supported clients
 
-| Client | Supported |
-| --- | --- |
-| Claude Code / Claude Desktop | ✓ Auto-configured |
-| Cursor | ✓ Auto-configured |
-| Codex | ✓ Auto-configured |
-| GitHub Copilot / VS Code | ✓ Auto-configured (`~/.copilot/mcp-config.json` globally, `.vscode/mcp.json` locally) |
-| Gemini CLI | Via existing MCP installer path |
+Newly installed configs default to `args: ["--profile", "runtime"]`.
+
+| Client | Global config path | Workspace-local config path |
+| --- | --- | --- |
+| Claude Code | `~/.claude.json` | `.claude/mcp.json` |
+| Codex | `~/.codex/config.toml` | `.codex/config.toml` |
+| Cursor | `~/.cursor/mcp.json` | `.cursor/mcp.json` |
+| GitHub Copilot / VS Code | `~/.copilot/mcp-config.json` | `.vscode/mcp.json` |
+| Gemini CLI | `~/.gemini/settings.json` | `.gemini/settings.json` |
+| Antigravity | `~/.gemini/config/mcp_config.json` | `.agents/mcp_config.json` |
+
+## Server profiles
+
+MCP clients load every registered tool's JSON schema into context when a session starts. Splitting coding-time recall from heavy corpus analytics keeps the default `tools/list` payload around 1.2k tokens instead of 4.3k+ tokens.
+
+| Profile | Tools registered | When to use |
+| --- | --- | --- |
+| `runtime` (default) | `search_sessions`, `team_file_brief`, `who_touched_this`, `lookup_error_signature`, `handoff` | Daily coding sessions in Claude Code, Codex, Cursor, and VS Code |
+| `analytics` | `replay_eligibility`, `replay_session`, `replay_corpus`, `replay_compare`, `signals`, `list_projects`, `transfer_session` | Token-savings verification, workflow [Signals](/features/signals) review, and cross-agent session transfer |
+| `full` | All 17 tools (`runtime` + `analytics` + `filter_sessions`, `search_by_filename`, `get_session`, `summarize_session`, `file_brief`) | Backward compatibility with prompts or workflows that expect every historical tool |
+
+### Selecting a profile
+
+You can set the profile with `--profile` on `rclm-mcp` (or `rclm mcp`) or via the `RCLM_MCP_PROFILE` environment variable. An explicit `--profile` flag takes precedence over `RCLM_MCP_PROFILE`; when neither is set, the server runs `runtime`.
+
+<Tabs>
+  <Tab title="Claude Code / Cursor">
+    In `~/.claude.json`, `.claude/mcp.json`, or `.cursor/mcp.json`:
+
+    ```json
+    {
+      "mcpServers": {
+        "reclaimllm": {
+          "command": "rclm-mcp",
+          "args": ["--profile", "runtime"],
+          "timeout": 600000
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="VS Code (.vscode/mcp.json)">
+    Workspace-local VS Code configs use the top-level `servers` key:
+
+    ```json
+    {
+      "servers": {
+        "reclaimllm": {
+          "command": "rclm-mcp",
+          "args": ["--profile", "runtime"],
+          "timeout": 600000
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Codex (config.toml)">
+    In `~/.codex/config.toml` or `.codex/config.toml`:
+
+    ```toml
+    [mcp_servers.reclaimllm]
+    command = "rclm-mcp"
+    args = ["--profile", "runtime"]
+    tool_timeout_sec = 600
+    ```
+  </Tab>
+  <Tab title="CLI & environment variable">
+    Switch to `analytics` or `full` per process or shell environment:
+
+    ```bash
+    # Run via the dedicated entrypoint or top-level CLI
+    rclm-mcp --profile analytics
+    rclm mcp --profile full
+
+    # Or configure via environment variable (overridden by --profile)
+    export RCLM_MCP_PROFILE=analytics
+    rclm-mcp
+    ```
+  </Tab>
+</Tabs>
 
 ## Available MCP tools
 
+### Runtime profile tools (default)
+
 <CardGroup cols={2}>
   <Card title="search_sessions" icon="magnifying-glass">
-    Hybrid semantic and keyword search across captured sessions. Accepts optional project, file-path, record-type, and access-scope filters. Returns titles and short highlights rather than complete content.
+    Hybrid semantic and BM25 search across captured sessions. Accepts optional `project_name`, `file_path`, ingestion `date_from`/`date_to` (`YYYY-MM-DD`), and sharing `scope` (`mine`, `team`, `org`).
   </Card>
 
-  <Card title="search_by_filename" icon="folder-magnifying-glass">
-    Find sessions that touched a specific file or folder. Use this when the request is about file history rather than a separate topic or concept.
+  <Card title="team_file_brief" icon="files">
+    Batch-capable upgrade of `file_brief` for 1 to 10 file paths in one call. Returns recent sessions, contributor labels, per-file line churn, and open `P2` groundhog signals. Enforces a hard 1,200-token output cap.
   </Card>
 
-  <Card title="list_projects" icon="list">
-    Discover deterministic project names available as filters in other tools. Use this instead of guessing a project identifier.
+  <Card title="who_touched_this" icon="users">
+    Contributor ownership rollup for a file or directory path (with optional rolling `days` window). Aggregates session counts, lines added and removed, last-touched timestamps, and recent highlights per contributor. Enforces a hard 800-token output cap.
   </Card>
 
-  <Card title="get_session" icon="eye">
-    Retrieve metadata and a direct ReclaimLLM link for a known session ID without loading the session transcript.
-  </Card>
-
-  <Card title="summarize_session" icon="file-lines">
-    Export a reusable Markdown context document for a specific session. It runs only after an explicit request and can include bounded file diffs.
-  </Card>
-
-  <Card title="file_brief" icon="file-magnifying-glass">
-    Return a distilled brief of prior sessions that touched a file: who, when, and a short highlight of what changed.
+  <Card title="lookup_error_signature" icon="bug">
+    Strips volatile traceback noise (ANSI escapes, hex memory addresses, UUIDs, timestamps, and local home paths), extracts repository stack-frame files, and ranks prior sessions that encountered or fixed the error. Enforces a hard 1,000-token output cap.
   </Card>
 
   <Card title="handoff" icon="arrow-right-arrow-left">
-    Package the current session's decisions, progress, diffs, and remaining work into a compact continuation document for a fresh session.
-  </Card>
-
-  <Card title="transfer_session" icon="file-export">
-    Download the complete ReclaimLLM-captured record into a secure local JSON artifact for another agent. Preserves captured messages, tool calls/results, file diffs, metadata, and unknown fields.
-  </Card>
-
-  <Card title="signals" icon="chart-line">
-    Return up to five open workflow-efficiency Signals for the current project and user, including the detected pattern, evidence, scope, and projected savings when available.
-  </Card>
-
-  <Card title="replay_eligibility" icon="magnifying-glass-chart">
-    Cheap, metadata-only check of whether replaying compression mechanisms on a session or corpus is worth doing. No blob fetch, no model calls.
-  </Card>
-
-  <Card title="replay_session" icon="rotate">
-    Reproduce RCLM's shipped compression mechanisms over one captured session's tool calls and report the real tool-result token reduction. Read-only; never re-executes historical commands.
-  </Card>
-
-  <Card title="replay_corpus" icon="layer-group">
-    Same as `replay_session`, aggregated across a filtered window of sessions (by date range, source, model family, project, or category).
-  </Card>
-
-  <Card title="replay_compare" icon="scale-balanced">
-    Replay the same session corpus under multiple mechanism configurations in one call, so combined-savings claims stay attributable to a specific mechanism set.
+    Packages the current (or specified) session's decisions, diffs, and remaining tasks into a compact Markdown continuation document for starting a fresh session.
   </Card>
 </CardGroup>
 
-## Choose the right session tool
+### Analytics profile tools
 
-| Goal | Tool | Result |
-| --- | --- | --- |
-| Find likely prior work | `search_sessions` | Small result set with titles and highlights |
-| Reuse the important state of one session | `summarize_session` | Compact Markdown context document |
-| Continue a long current session in a fresh context window | `handoff` | Compact continuation document with decisions and pending work |
-| Move the complete captured record between agents | `transfer_session` | Versioned, integrity-checked local JSON artifact |
-| Verify compression's real token-reduction impact | `replay_session` / `replay_corpus` | Measured tool-result token reduction, with a stated eligibility funnel |
+Also included in `--profile full`.
+
+<CardGroup cols={2}>
+  <Card title="replay_eligibility" icon="magnifying-glass-chart">
+    Metadata-only check of whether replaying compression mechanisms on a session or corpus meets turn and tool-call thresholds. Fast; never fetches session blobs.
+  </Card>
+
+  <Card title="replay_session" icon="rotate">
+    Reproduces RCLM's shipped compression mechanisms over one captured session's tool calls and reports measured tool-result token reduction. Read-only; never re-executes commands.
+  </Card>
+
+  <Card title="replay_corpus" icon="layer-group">
+    Aggregates measured tool-result token reduction across a filtered window of sessions (by days, source, model family, project, or category) alongside the eligibility funnel.
+  </Card>
+
+  <Card title="replay_compare" icon="scale-balanced">
+    Replays the same session corpus under multiple mechanism configurations in one call so combined reductions remain attributable to specific mechanisms.
+  </Card>
+
+  <Card title="signals" icon="chart-line">
+    Returns up to five open workflow-efficiency [Signals](/features/signals) for the current project and user, including pattern code, evidence, scope, and projected savings.
+  </Card>
+
+  <Card title="list_projects" icon="list">
+    Lists captured project names and session counts for the current account so filters use exact project identifiers.
+  </Card>
+
+  <Card title="transfer_session" icon="file-export">
+    Streams a complete captured session losslessly into an integrity-verified local JSON artifact for continuing work in a different AI coding tool.
+  </Card>
+</CardGroup>
+
+### Additional full-profile tools
+
+Registered only when running `--profile full` (or `RCLM_MCP_PROFILE=full`) for backward compatibility:
+
+| Tool | Purpose |
+| --- | --- |
+| `filter_sessions` | Authoritative Postgres metadata and date-window session listing without semantic text search |
+| `search_by_filename` | Single-path file or directory modification history search |
+| `file_brief` | Single-file prior-work brief and `P2` groundhog signal lookup (superseded in `runtime` by batch `team_file_brief`) |
+| `get_session` | Summary metadata and web dashboard link for a specific session ID |
+| `summarize_session` | On-demand Markdown context export with optional file diffs for a specific session ID |
+
+## Choose the right tool
+
+| Goal | Tool | Profile | Result |
+| --- | --- | --- | --- |
+| Find prior work by topic or intent | `search_sessions` | `runtime`, `full` | Matching session IDs, titles, highlights, and changed files |
+| Orient before editing 1 to 10 unfamiliar files | `team_file_brief` | `runtime`, `full` | Token-capped batch brief with contributors, diffs, and `P2` signals |
+| See who owns or recently modified a file or folder | `who_touched_this` | `runtime`, `full` | Token-capped contributor rollup with touch counts and line churn |
+| Match an exception or failing test traceback | `lookup_error_signature` | `runtime`, `full` | Normalized signature, extracted repo files, and ranked fix sessions |
+| Start fresh when a session grows too long | `handoff` | `runtime`, `full` | Compact Markdown continuation document |
+| Move the complete captured record to another coding tool | `transfer_session` | `analytics`, `full` | Versioned, SHA-256-verified local JSON artifact |
+| Inspect open workflow-efficiency findings | `signals` | `analytics`, `full` | Up to 5 open project and personal Signals |
+| Verify compression's real token-reduction impact | `replay_eligibility` -> `replay_session` / `replay_corpus` | `analytics`, `full` | Measured tool-result token reduction and eligibility funnel |
 
 <Note>
-  `handoff` and `transfer_session` are ReclaimLLM tools exposed through MCP; they are not standard MCP protocol operations. Neither tool ends the source session.
+  `handoff` and `transfer_session` are ReclaimLLM tools exposed through MCP; they are not standard MCP protocol operations. Neither tool terminates the source session.
 </Note>
 
 ## Transfer a full session between Claude Code and Codex
+
+<Note>
+  `transfer_session` is registered in the `analytics` and `full` profiles. Start the server with `--profile analytics` (or `--profile full`) when running a cross-tool transfer.
+</Note>
 
 Use `transfer_session` when a summary is not enough and you explicitly need the complete session captured by ReclaimLLM.
 
@@ -205,7 +302,11 @@ Session transfer uses the same ownership, sharing, encrypted-session access, and
 
 ## Inspect workflow-efficiency Signals
 
-Use `signals` only when you want to understand why a session or project is expensive, which repeated workflow patterns were detected, or what evidence supports a recommended change.
+<Note>
+  `signals` is registered in the `analytics` and `full` profiles.
+</Note>
+
+Use `signals` when you want to understand why a session or project is expensive, which repeated workflow patterns were detected, or what evidence supports a recommended change.
 
 ```text
 Show the open ReclaimLLM Signals for this project and explain the evidence.
@@ -215,9 +316,13 @@ The tool is read-only and returns up to five open findings. It does not change t
 
 ## Verify token savings with Replay
 
-`replay_eligibility`, `replay_session`, `replay_corpus`, and `replay_compare` reproduce RCLM's shipped [context-compression](/features/context-compression) mechanisms — range-aware read caching, exec-output compaction, and result dedupe — over sessions RCLM already captured, and report the real tool-result token reduction. Replay never calls a model and never re-executes a historical command; it only re-runs the same shipped filter functions against content that was already recorded.
+<Note>
+  The Replay tools (`replay_eligibility`, `replay_session`, `replay_corpus`, `replay_compare`) are registered in the `analytics` and `full` profiles.
+</Note>
 
-Use `replay_eligibility` first. It checks only session metadata (turn count, tool-call count, completion state) and skips the full session blob, so it's fast:
+`replay_eligibility`, `replay_session`, `replay_corpus`, and `replay_compare` reproduce RCLM's shipped [context-compression](/features/context-compression) mechanisms (range-aware read caching, exec-output compaction, and result dedupe) over sessions RCLM already captured, and report the real tool-result token reduction. Replay never calls a model and never re-executes a historical command; it only re-runs the same shipped filter functions against content that was already recorded.
+
+Use `replay_eligibility` first. It checks only session metadata (turn count, tool-call count, completion state) and skips the full session blob, so it is fast:
 
 ```text
 Would compression help on my sessions from the last 30 days?
@@ -233,21 +338,46 @@ How much would compression have saved on session <SESSION_ID>?
 What's the aggregate tool-result token reduction across my Codex sessions this month?
 ```
 
-`replay_compare` runs multiple mechanism configurations against the same corpus in one call, so a combined-savings number stays attributable to the mechanisms that produced it — e.g. exec compaction alone versus exec compaction plus read caching.
+`replay_compare` runs multiple mechanism configurations against the same corpus in one call, so a combined-savings number stays attributable to the mechanisms that produced it, such as exec compaction alone versus exec compaction plus read caching.
 
 <Note>
-  Every Replay result states sessions considered vs. eligible vs. excluded, and explains why excluded sessions were skipped. A session or corpus below the turn/tool-call thresholds is refused with the specific failing constraint (`insufficient_data`) rather than given an unstable number — a low eligible count is itself a finding, not something to work around by loosening filters.
+  Every Replay result states sessions considered vs. eligible vs. excluded, and explains why excluded sessions were skipped. A session or corpus below the turn/tool-call thresholds is refused with the specific failing constraint (`insufficient_data`) rather than given an unstable number; a low eligible count is itself a finding, not something to work around by loosening filters.
 </Note>
 
 <Warning>
-  Replay measures tool-result token reduction only, not total model input, billing, or live end-to-end savings. It cannot observe path changes, retries, or turn-count effects that a real compressed run might trigger, which may make real-world impact lower — or in unusual cases, negative.
+  Replay measures tool-result token reduction only, not total model input, billing, or live end-to-end savings. It cannot observe path changes, retries, or turn-count effects that a real compressed run might trigger, which may make real-world impact lower, or in unusual cases, negative.
 </Warning>
 
 ## Example prompts
 
 Use these prompts directly in your coding assistant once the MCP server is running:
 
-<Accordion title="Find prior work on a topic">
+<Accordion title="Batch-inspect file context before editing (runtime)">
+  ```text
+  Run team_file_brief on server/routes/sessions.py and server/enterprise/sharing.py before we refactor visibility scoping.
+  ```
+
+  The assistant calls `team_file_brief` once for both files and receives recent team sessions, contributor names, line-change counts, and any open `P2` groundhog signals within the 1,200-token cap.
+</Accordion>
+
+<Accordion title="Check who recently modified a module (runtime)">
+  ```text
+  Who touched server/billing/ in the last 14 days?
+  ```
+
+  The assistant calls `who_touched_this(file_path="server/billing/", days=14)` to list contributors, touch counts, line churn, and latest sessions.
+</Accordion>
+
+<Accordion title="Look up a failing stack trace (runtime)">
+  ```text
+  Check ReclaimLLM for prior fixes matching this traceback:
+  PermissionError: [Errno 1] Operation not permitted: '/Users/dev/.reclaimllm/config.json'
+  ```
+
+  The assistant calls `lookup_error_signature`, which strips machine-specific path and runtime noise and ranks prior bugfix sessions touching the relevant files.
+</Accordion>
+
+<Accordion title="Find prior work on a topic (runtime)">
   ```text
   Search my ReclaimLLM memory for prior work on enterprise proxy deployment.
   ```
@@ -255,31 +385,7 @@ Use these prompts directly in your coding assistant once the MCP server is runni
   The assistant uses `search_sessions` and returns matching session titles with highlights for you to review.
 </Accordion>
 
-<Accordion title="Look up file history before editing">
-  ```text
-  Find sessions that touched rclm/mcp_server.py before I start editing it.
-  ```
-
-  The assistant uses `search_by_filename` to surface relevant sessions and can follow up with `file_brief` for a distilled summary.
-</Accordion>
-
-<Accordion title="Recover a prior solution">
-  ```text
-  I saw a similar error last Tuesday when I was working on the API. Can you find that session and tell me how I fixed it?
-  ```
-
-  The assistant uses `search_sessions` to find the capture and `get_session` to retrieve its link and metadata.
-</Accordion>
-
-<Accordion title="Seed a new session with compact context">
-  ```text
-  Use ReclaimLLM session <SESSION_ID> as context for what we're building today.
-  ```
-
-  The assistant uses `summarize_session` to generate a compact Markdown context document.
-</Accordion>
-
-<Accordion title="Continue a long session in a fresh context window">
+<Accordion title="Continue a long session in a fresh context window (runtime)">
   ```text
   Hand off this session so I can continue it in a fresh session without losing the decisions and pending work.
   ```
@@ -287,7 +393,7 @@ Use these prompts directly in your coding assistant once the MCP server is runni
   The assistant uses `handoff` to produce a compact continuation document. In environments that do not expose a current session ID, pass the ReclaimLLM session ID explicitly.
 </Accordion>
 
-<Accordion title="Move the complete captured session to another agent">
+<Accordion title="Move the complete captured session to another agent (analytics / full)">
   ```text
   Use ReclaimLLM transfer_session with session ID <SESSION_ID>.
   Read artifact_path as read-only prior history and continue from it.
@@ -297,38 +403,22 @@ Use these prompts directly in your coding assistant once the MCP server is runni
   The assistant downloads and verifies the full captured-session artifact, then reads it as historical context.
 </Accordion>
 
-<Accordion title="Inspect workflow cost">
+<Accordion title="Inspect workflow cost and verify savings (analytics / full)">
   ```text
-  Why has this project been expensive? Show the open ReclaimLLM Signals and their evidence.
+  Verify how much RCLM's compression actually saved on my last 50 sessions, and show any open Signals for this project.
   ```
 
-  The assistant uses `signals` to return the current project's open workflow-efficiency findings.
-</Accordion>
-
-<Accordion title="Verify a token-savings claim">
-  ```text
-  Verify how much RCLM's compression actually saved on my last 50 sessions.
-  ```
-
-  The assistant calls `replay_eligibility` first, then `replay_corpus` if the sample looks large enough, and reports the measured reduction alongside the eligibility funnel.
-</Accordion>
-
-<Accordion title="Catch up after time away">
-  ```text
-  Show me the last three sessions related to the auth-refactor project.
-  ```
-
-  The assistant uses `list_projects` to confirm the project name, then `search_sessions` scoped to that project.
+  The assistant calls `replay_eligibility`, `replay_corpus`, and `signals`, reporting measured reduction alongside the eligibility funnel and open findings.
 </Accordion>
 
 ## How requests route to the backend
 
-Search, retrieval, export, transfer, and Signals requests route through the ReclaimLLM backend. Search uses the same hybrid semantic and keyword ranking as the web interface, while authorization and sharing remain backend-owned.
+Search, file briefs, ownership rollups, error lookups, context export, session transfer, and Signals requests route through the ReclaimLLM backend. Search uses the same hybrid semantic and keyword ranking as the web interface, while authorization and organization sharing scopes remain enforced server-side.
 
 <Note>
   Your current RCLM API key grants both capture and read access. The same key used by your capture hooks is used by the MCP server to query your session history. Scoped read-only keys are being evaluated for a future release.
 </Note>
 
 <Tip>
-  Start with search results and highlights. Expand a specific result with `summarize_session` only when compact context is useful, or with `transfer_session` only when you explicitly need the complete captured record.
+  Keep coding agents on the default `runtime` profile so every session starts with a minimal tool schema. Switch a dedicated evaluation config or shell session to `--profile analytics` (or `--profile full`) only when running Replay audits, Signals reviews, or full-session transfers.
 </Tip>

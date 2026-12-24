@@ -301,15 +301,15 @@ Image results follow the separate image-lifecycle path.
 
 ## MCP tools for context efficiency
 
-Two MCP tools complement the hook-level compression mechanisms for managing context across sessions:
+The default `runtime` [MCP Server profile](/features/mcp-server#server-profiles) keeps `tools/list` schema overhead minimal and exposes token-capped tools that complement hook-level compression across sessions:
 
 <CardGroup cols={2}>
-  <Card title="file_brief" icon="file-magnifying-glass">
-    Returns a distilled summary of prior RCLM sessions that touched a given file. Use it for orientation before an edit, instead of re-reading the full file and replaying its entire change history.
+  <Card title="team_file_brief" icon="files">
+    Batch-capable upgrade of `file_brief` for up to 10 file paths, capped at 1,200 output tokens. Use it for orientation before editing unfamiliar files instead of replaying full change histories in context.
   </Card>
 
   <Card title="handoff" icon="arrow-right-arrow-left">
-    Packages the current session's state into a document you can paste into a fresh session. Useful once a session has grown large enough that the resend multiplier itself is the problem — a clean session start with prior context is cheaper than continuing a bloated one.
+    Packages the current session's state into a document you can paste into a fresh session. Useful once a session has grown large enough that the resend multiplier itself is the problem: a clean session start with prior context is cheaper than continuing a bloated one.
   </Card>
 </CardGroup>
 
@@ -341,7 +341,7 @@ To evaluate the mechanisms on your own workload:
 
 1. Install with `--shadow-mode` to record eligible reductions without changing model-visible text.
 2. Run representative sessions, then compare potential and enforced totals in the User or Enterprise dashboard.
-3. Use the ReclaimLLM MCP `replay_session`, `replay_corpus`, or `replay_compare` tools to run the shipped deterministic transforms over captured sessions.
+3. Run the ReclaimLLM MCP server with `--profile analytics` (or `--profile full`) and use `replay_eligibility`, `replay_session`, `replay_corpus`, or `replay_compare` to run the shipped deterministic transforms over captured sessions.
 4. Compare each mechanism with the combined configuration. In Replay, `shell_compaction` includes provider canonicalization and eligible edit receipts, while `stateful_delta` is selectable separately.
 5. Check live task success, retries, turns, and follow-up reads before treating lower result tokens as an end-to-end improvement.
 
