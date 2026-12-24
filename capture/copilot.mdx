@@ -92,14 +92,15 @@ The `rclm-copilot-hooks` binary hooks into the VS Code agent lifecycle:
 
 ## Model Context Protocol (MCP) integration
 
-When you run `rclm-hooks-install`, MCP server registration is enabled by default. This exposes ReclaimLLM's memory tools directly to GitHub Copilot:
+When you run `rclm-hooks-install`, MCP server registration is enabled by default with `--profile runtime`. This exposes ReclaimLLM's compact coding-time toolset directly to GitHub Copilot without bloating `tools/list` schema tokens:
 
-- `search_sessions`: Semantic and keyword search across past agent sessions.
-- `search_by_filename`: Find prior sessions that modified a specific file.
-- `summarize_session`: Generate a compact context summary of a past task.
-- `get_session`: Retrieve session details and dashboard links.
-- `file_brief`: Get a quick history of recent edits to a file.
-- `handoff`: Create a continuation package for long sessions.
+- `search_sessions`: Hybrid semantic and keyword search across past agent sessions.
+- `team_file_brief`: Batch prior-work brief, contributors, and groundhog signals for up to 10 files.
+- `who_touched_this`: Recent contributor ownership, touch counts, and line churn for a file or folder.
+- `lookup_error_signature`: Normalize an exception or stack trace and match prior bugfix sessions.
+- `handoff`: Package a compact continuation document for long sessions.
+
+Switch `args` to `["--profile", "analytics"]` or `["--profile", "full"]` (or set `RCLM_MCP_PROFILE`) when you need Replay verification, Signals, or `transfer_session`. See [MCP Server profiles](/features/mcp-server#server-profiles) for details.
 
 ### MCP configuration structure
 
@@ -110,7 +111,8 @@ For global installations, ReclaimLLM updates `~/.copilot/mcp-config.json`:
   "mcpServers": {
     "reclaimllm": {
       "command": "rclm-mcp",
-      "args": []
+      "args": ["--profile", "runtime"],
+      "timeout": 600000
     }
   }
 }
@@ -123,7 +125,8 @@ For workspace-local installations, ReclaimLLM updates `.vscode/mcp.json`:
   "servers": {
     "reclaimllm": {
       "command": "rclm-mcp",
-      "args": []
+      "args": ["--profile", "runtime"],
+      "timeout": 600000
     }
   }
 }

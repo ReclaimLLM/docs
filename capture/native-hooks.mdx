@@ -168,7 +168,7 @@ MCP server registration is on by default with `rclm-hooks-install`, alongside yo
 rclm-hooks-install --no-with-mcp
 ```
 
-MCP registers the ReclaimLLM MCP server with your supported AI coding tools (Claude Desktop, Cursor, Codex), giving them native access to `search_sessions`, `get_session`, and `summarize_session` tools so your assistant can pull prior session context without manual copy-paste. See [MCP Server](/features/mcp-server) for the full tool list.
+The installer configures `rclm-mcp --profile runtime` across supported AI coding tools (Claude Code, Codex, Cursor, GitHub Copilot / VS Code, Gemini CLI, and Antigravity), exposing the compact coding-time toolset (`search_sessions`, `team_file_brief`, `who_touched_this`, `lookup_error_signature`, and `handoff`). See [MCP Server](/features/mcp-server) for profile options (`runtime`, `analytics`, `full`) and the complete tool reference.
 
 ### Statusline
 
