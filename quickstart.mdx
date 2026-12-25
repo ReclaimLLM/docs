@@ -52,7 +52,7 @@ The fastest path to your first captured coding-agent session is Native Hooks. In
 
 | Area | Default | What it means |
 | --- | --- | --- |
-| Providers | All supported providers | Registers hooks for Claude Code, Gemini CLI, Codex CLI, Cursor, GitHub Copilot (VS Code), and OpenClaw when applicable |
+| Providers | All supported providers | Registers hooks for Claude Code, Gemini CLI, Codex CLI, Cursor, Antigravity, and GitHub Copilot (VS Code). OpenClaw is opt-in with `--openclaw` |
 | Scope | Global | Sessions from any folder can be captured unless folder filters are configured |
 | Login | Automatic when needed | Opens the browser credential flow and stores credentials in `~/.reclaimllm/config.json` |
 | MCP | On | Registers the ReclaimLLM MCP server for supported local clients |
@@ -61,7 +61,8 @@ The fastest path to your first captured coding-agent session is Native Hooks. In
 | Read cache | On | Repeated reads of unchanged files can be replaced with a short notice or diff |
 | Loop breaker | On | Repeated identical calls or repeated failures get corrective feedback |
 | Statusline | On | Adds the Claude Code statusline when supported |
-| Handoff advisor | On | Suggests compacting and handoff when a Claude session grows large |
+| Handoff advisor | On | Suggests compacting and handoff when a Claude or Antigravity session grows large |
+| Start brief | Off until enabled | Injects a local layout card and ranked similar past work with `--start-brief` |
 | DLP | Off until enabled | Local DLP can be enabled with `--dlp` and configured through redaction settings |
 | Context pack | Off until enabled | Session-start recall can be enabled with `--context-pack` |
 | Hash dedupe | Off until enabled | Large repeated tool outputs can be deduplicated with `--dedupe` |
@@ -150,7 +151,7 @@ MCP is installed by default. Disable it only when you do not want local assistan
 rclm-hooks-install --no-with-mcp
 ```
 
-MCP provides tools like `search_sessions`, `get_session`, and `summarize_session` to supported local clients. See [MCP Server](/features/mcp-server) for the tool list.
+By default the installer registers `rclm-mcp --profile runtime`, which exposes `search_sessions`, `team_file_brief`, `who_touched_this`, `lookup_error_signature`, and `handoff`. `get_session` and `summarize_session` are available in the `full` profile. See [MCP Server](/features/mcp-server) for profiles and the tool list.
 
 ### Claude statusline
 
@@ -222,12 +223,12 @@ Disable it with:
 rclm-hooks-install --no-handoff-advisor
 ```
 
-Default thresholds are `160000` transcript-estimated tokens or `120` tool calls. Customize them in `~/.reclaimllm/config.json`:
+Default thresholds are `640000` transcript-estimated tokens or `120` tool calls. Customize them in `~/.reclaimllm/config.json`:
 
 ```json
 {
   "handoff_advisor": true,
-  "handoff_advisor_token_threshold": 160000,
+  "handoff_advisor_token_threshold": 640000,
   "handoff_advisor_tool_call_threshold": 120
 }
 ```
@@ -252,7 +253,7 @@ The installer writes credentials and local preferences to `~/.reclaimllm/config.
   "statusline": true,
   "context_pack": false,
   "handoff_advisor": true,
-  "handoff_advisor_token_threshold": 160000,
+  "handoff_advisor_token_threshold": 640000,
   "handoff_advisor_tool_call_threshold": 120,
   "shadow_mode": false,
   "dlp": false,

@@ -192,17 +192,19 @@ rclm-hooks-install --api-key=rclm_your_key_here
 
 ### Token-reduction hooks
 
-Read caching and loop detection are enabled by default for new installations. Smart output compression and shadow mode are opt-in:
+Fresh installations enable read caching, loop detection, text-output compression, and the handoff advisor by default. Repeated-result dedupe, image lifecycle controls, response brevity, the context pack, the Start brief, and shadow mode are opt-in:
 
 ```bash
-rclm-hooks-install --compress --shadow-mode
+rclm-hooks-install --dedupe --shadow-mode
 ```
 
 Disable a default mechanism explicitly:
 
 ```bash
-rclm-hooks-install --no-read-cache --no-loop-breaker
+rclm-hooks-install --no-compress --no-read-cache --no-loop-breaker
 ```
+
+The Claude Code Read result cap (`read_result_cap`) and the cross-session outline (`cross_session_outline`) have no installer flags. Set them in `~/.reclaimllm/config.json`.
 
 Each mechanism is configured independently. See [Read Cache](/capture/read-cache) for supported native and shell reads, invalidation rules, and measured savings. See [Context Compression](/features/context-compression) for output shaping, dedupe, test filtering, loop detection, and shadow mode.
 
