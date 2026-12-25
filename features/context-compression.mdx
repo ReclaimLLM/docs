@@ -1,8 +1,8 @@
 ---
 title: "Cut Token Costs in Agentic Coding Sessions"
 sidebarTitle: "Context Compression"
-description: "Native hooks reduce repeated context with range caching, cross-session outlines, stateful deltas, edit receipts, log and blob minifiers, provider-aware shaping, exact local recall, dedupe, and image controls."
-keywords: ["reduce token cost", "agentic coding tokens", "context compression", "cross-session outline", "log collapse", "saved vs potential tokens"]
+description: "Native hooks reduce repeated context with range caching, the Read result cap, cross-session outlines, stateful deltas, edit receipts, log, blob, and JSON minifiers, provider-aware shaping, exact local recall, dedupe, and image controls."
+keywords: ["reduce token cost", "agentic coding tokens", "context compression", "cross-session outline", "Read result cap", "log collapse", "saved vs potential tokens"]
 ---
 
 Tool results can remain in an agent's context and be sent back to the model on later turns. A file read or long command result can therefore consume context more than once. ReclaimLLM's native hooks reduce that repeated context before it reaches the model, while recording what changed and whether the reduction was enforced or only observed.
@@ -176,6 +176,43 @@ Accepted values are `off`, `observe` (default), and `enforce`. Enterprise policy
 
 The shared read history lives on the local machine under `~/.reclaimllm/project_reads/`, one file per repository, capped at 5,000 files with the last five sessions per file.
 
+### JSON whitespace compaction
+
+**Telemetry ID:** `json_whitespace` · **Flag:** `--compress` · **Measured**
+
+Shell commands sometimes print complete, pretty-printed JSON. When no command-specific filter or minifier shortened the result, ReclaimLLM removes the insignificant whitespace outside JSON strings. The compacted result is the same JSON on fewer lines, and duplicate keys and the exact spelling of numbers are preserved.
+
+It applies only to successful shell output between 512 and 256,000 characters that starts with `{` or `[` and spans at least 32 lines, and only when it removes at least 512 characters. Error results, invalid JSON, and non-JSON output pass through unchanged.
+
+### Read result cap
+
+**Telemetry ID:** `read_result_cap` · **Config:** `read_result_cap` · **Measured** · **Off by default** · **Claude Code only**
+
+A large native Claude Code `Read` stays in context and is re-sent on every later turn. When an enabled cap sees a native `Read` result above `read_result_cap_tokens` (default 4,000 estimated tokens), it keeps the head and tail lines and replaces the middle with a marker that names the omitted line range and the `offset` and `limit` to read it, followed by a local recall stub:
+
+```text
+[RCLM] Lines 412-1180 of src/service.py omitted by read cap. Read src/service.py with offset 411 and limit 769 for these lines.
+```
+
+The cap is append-only: it shapes a `Read` only when that result first enters context, so later turns read the smaller text from the prompt cache. Before enforcing, ReclaimLLM stores the DLP-scrubbed full text as a local recall artifact (see [Recallable compact results](#recallable-compact-results)). If storage fails, or the capped text saves fewer than `read_result_cap_min_saved_tokens` (default 500) tokens, the original result passes through.
+
+The cap skips results that an earlier mechanism already replaced (cross-session outline, range-cache hit, stateful delta, or compaction), results withheld by DLP, binary content, and results that already carry an `[RCLM]` marker or recall handle. When range caching is on, the omitted lines are removed from the range cache's delivered spans, so a later targeted read of the omitted range returns those lines instead of an "unchanged" notice.
+
+Later follow-ups are recorded as `ReadCapFollowUp` events: a later `Read` of the same unchanged file that overlaps the omitted range (`omitted_range_reread`), and a later `Bash` command that contains the recall handle (`handle_recall`).
+
+There is no installer flag. Set the mode in `~/.reclaimllm/config.json`:
+
+```json
+{
+  "read_result_cap": "observe",
+  "read_result_cap_tokens": 4000,
+  "read_result_cap_head_ratio": 0.7,
+  "read_result_cap_min_saved_tokens": 500
+}
+```
+
+Accepted values are `off` (default), `observe`, and `enforce`. Start in `observe` to measure the opportunity before enforcing. `read_result_cap_head_ratio` is the share of the kept budget given to the head (default 0.7, so 70% head and 30% tail) and must be between 0 and 1. Invalid values fall back to the defaults. Like the cross-session outline, the cap is not switched to enforce by organization-wide forced enforcement. Codex CLI, Cursor, Gemini CLI, GitHub Copilot, Antigravity, and OpenClaw do not apply it.
+
 ### Recallable compact results
 
 **Telemetry:** attributed to the transform that shortened the result · **Flag:** existing `--compress` enforcement
@@ -246,10 +283,11 @@ For successful text results, the hot path applies mechanisms in this order:
 2. Cross-session outline (native Claude Code `Read` only).
 3. Range cache.
 4. Stateful result delta.
-5. Provider or command compaction, edit receipts, and verified lossless folding, followed by blob placeholders and repeated log-line collapse on eligible shell output.
+5. Provider or command compaction, edit receipts, and verified lossless folding, followed by blob placeholders and repeated log-line collapse on eligible shell output, or JSON whitespace compaction when none of those applied.
 6. Hash dedupe.
+7. Read result cap (native Claude Code `Read` only, when enabled).
 
-A mechanism that claims a result prevents later lossy mechanisms from reshaping or double-counting it. Command-aware compaction, verified lossless folding, and the two minifiers can still contribute independently when each shortens the same recognized result. Any parser error or unsupported shape returns the original result.
+A mechanism that claims a result prevents later lossy mechanisms from reshaping or double-counting it. Command-aware compaction, verified lossless folding, and the minifiers can still contribute independently when each shortens the same recognized result. Any parser error or unsupported shape returns the original result.
 
 Every mechanism shapes a result once, as it enters the context. Earlier turns are never rewritten, so the provider's prompt cache stays valid.
 
@@ -273,7 +311,7 @@ Image results follow the separate image-lifecycle path.
 
 <AccordionGroup>
   <Accordion title="Measured reduction">
-    Range cache, search shaping, lossless folding, exec compaction, provider canonicalization, stateful deltas, edit receipts, repeated log-line collapse, blob placeholders, cross-session outline, test filtering, hash dedupe, and image downscaling compare an original result with a shorter candidate. Every event records whether it was applied. Dashboards report **saved** tokens (the model received the shorter result) separately from **potential** tokens (measured in observe mode, original result kept).
+    Range cache, search shaping, lossless folding, exec compaction, provider canonicalization, stateful deltas, edit receipts, repeated log-line collapse, blob placeholders, JSON whitespace compaction, cross-session outline, Read result cap, test filtering, hash dedupe, and image downscaling compare an original result with a shorter candidate. Every event records whether it was applied. Dashboards report **saved** tokens (the model received the shorter result) separately from **potential** tokens (measured in observe mode, original result kept).
   </Accordion>
 
   <Accordion title="Estimated opportunity">
@@ -291,13 +329,15 @@ Image results follow the separate image-lifecycle path.
 
 ## Provider boundaries
 
-- **Claude Code:** uses the ordered text pipeline, including range caching, cross-session outlines, stateful deltas, recognized result compaction, log-line and blob minifiers, edit receipts where eligible, test filtering, hash dedupe, and loop detection. Supported images can be downscaled.
+- **Claude Code:** uses the ordered text pipeline, including range caching, cross-session outlines, the Read result cap, stateful deltas, recognized result compaction, log-line and blob minifiers, edit receipts where eligible, test filtering, hash dedupe, and loop detection. Supported images can be downscaled.
 - **Cross-session outline:** enforced only on Claude Code today. Codex CLI, Cursor, Gemini CLI, and GitHub Copilot record it in observe mode.
+- **Read result cap:** enforced only on Claude Code, and only after you set `read_result_cap` to `enforce`. Other coding agents do not apply it.
 - **Codex CLI:** uses the ordered text pipeline and now preserves both standard and custom tool-call output blocks during capture. MCP image downscaling remains measured but is not rewritten today.
-- **Gemini CLI:** uses range caching, stateful deltas, recognized text compaction, test filtering, and hash dedupe through its native hook contract.
-- **Cursor:** preserves explicit empty and falsy captured results and uses text reduction only where its hook contract provides a safe rewrite path. Results absent from historical transcripts cannot be reconstructed.
+- **Gemini CLI:** enforces range caching and hash dedupe through its `AfterTool` hook. Stateful deltas, recognized text compaction, and test filtering are measured in observe mode only, because Gemini CLI is marked unsupported for exec compaction.
+- **Cursor:** preserves explicit empty and falsy captured results. Before execution, it rewrites supported shell commands so `rclm-compress` filters their output. After execution, it replaces only MCP tool results, and only with hash dedupe or DLP redaction. Results absent from historical transcripts cannot be reconstructed.
 - **Antigravity:** caps `view_file` before execution and routes supported commands through command compression. Its post-tool hook must return an empty object, so result-side canonicalization, deltas, and receipts are capture/Replay-only.
-- **GitHub Copilot:** hooks into VS Code agent events (`PreToolUse` and `PostToolUse`) to apply local DLP redaction and context compression transforms. Image downscaling is currently unsupported and passes through unchanged.
+- **GitHub Copilot:** rewrites supported tool inputs in `PreToolUse` so `rclm-compress` filters shell output. `PostToolUse` records results and applies DLP to the captured copy, but does not replace the model-visible result. Image downscaling is currently unsupported and passes through unchanged.
+- **OpenClaw:** captures sessions only. The OpenClaw handler does not apply context-reduction transforms.
 
 ## MCP tools for context efficiency
 
@@ -315,7 +355,20 @@ The default `runtime` [MCP Server profile](/features/mcp-server#server-profiles)
 
 ## Session-start context packs
 
-New Claude Code sessions can be seeded with highlights from recent ReclaimLLM sessions in the same project. The agent begins with compact prior decisions, changed files, and outstanding work instead of reconstructing all of that context through repeated reads.
+New Claude Code sessions can be seeded with highlights from recent ReclaimLLM sessions in the same project. The agent begins with compact prior decisions, changed files, and outstanding work instead of reconstructing all of that context through repeated reads. Enable it with `rclm-hooks-install --context-pack`. It is off by default.
+
+### Start brief
+
+The Start brief is a separate opt-in, off by default:
+
+```bash
+rclm-hooks-install --start-brief
+```
+
+- **Layout card:** at session start, ReclaimLLM injects a short card computed from the local filesystem, with no network call: up to 12 top-level directories, up to 8 sibling repositories, and the latest migration number.
+- **Similar past work:** a background sync fills a local SQLite cache from your project's brief pack. On later prompts, ReclaimLLM ranks cached past sessions against the prompt and injects a brief only when the match passes its confidence gate and differs from the last injected set. Ranking never calls the network.
+
+The layout card and ranked brief run on Claude Code, Codex CLI, Cursor, and Antigravity.
 
 Response brevity is a related opt-in control:
 

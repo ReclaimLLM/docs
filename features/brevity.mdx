@@ -29,7 +29,7 @@ This sets `brevity: true` in `~/.reclaimllm/config.json`, alongside your other h
 ```
 
 <Note>
-  Brevity is currently available for **Claude Code only**. Gemini CLI and Codex CLI don't yet expose an equivalent session-start context injection point, so the hook is a no-op for those tools until they do.
+  Brevity is available for **Claude Code** and **Antigravity**. Antigravity receives the instruction as an ephemeral message at `PreInvocation`. Gemini CLI and Codex CLI don't yet expose an equivalent session-start context injection point, so the hook is a no-op for those tools until they do.
 </Note>
 
 ## How it works
